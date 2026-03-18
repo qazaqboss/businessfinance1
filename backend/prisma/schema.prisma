@@ -1,0 +1,167 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  plan      String   @default("basic")
+  isActive  Boolean  @default(true)
+  settings  String   @default("{}")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users        User[]
+  clients      Client[]
+  applications LoanApplication[]
+  loans        Loan[]
+  payments     Payment[]
+  auditLogs    AuditLog[]
+}
+
+// UserRole values: ADMIN, CREDIT_MANAGER, UNDERWRITER, COLLECTOR, ACCOUNTANT, ANALYST
+model User {
+  id           String   @id @default(cuid())
+  orgId        String
+  email        String
+  passwordHash String
+  firstName    String
+  lastName     String
+  role         String   @default("ANALYST")
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  organization Organization @relation(fields: [orgId], references: [id])
+
+  createdClients       Client[]          @relation("ClientCreatedBy")
+  assignedApplications LoanApplication[] @relation("ApplicationAssignedTo")
+  decidedApplications  LoanApplication[] @relation("ApplicationDecidedBy")
+  recordedPayments     Payment[]
+  auditLogs            AuditLog[]
+
+  @@unique([orgId, email])
+}
+
+// EmploymentType values: EMPLOYED, SELF_EMPLOYED, UNEMPLOYED, RETIRED
+// RiskGrade values: A, B, C, D, E, UNKNOWN
+// ClientStatus values: ACTIVE, BLACKLISTED, ARCHIVED
+model Client {
+  id             String   @id @default(cuid())
+  orgId          String
+  iin            String
+  firstName      String
+  lastName       String
+  phone          String
+  email          String?
+  address        String?
+  city           String?
+  employmentType String   @default("EMPLOYED")
+  monthlyIncome  Decimal
+  creditScore    Int      @default(0)
+  riskGrade      String   @default("UNKNOWN")
+  status         String   @default("ACTIVE")
+  notes          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  createdById    String
+
+  organization Organization      @relation(fields: [orgId], references: [id])
+  createdBy    User               @relation("ClientCreatedBy", fields: [createdById], references: [id])
+  applications LoanApplication[]
+  loans        Loan[]
+
+  @@unique([orgId, iin])
+}
+
+// ApplicationStatus values: DRAFT, SUBMITTED, SCORING, MANUAL_REVIEW, APPROVED, DECLINED, CANCELLED
+model LoanApplication {
+  id             String    @id @default(cuid())
+  orgId          String
+  clientId       String
+  assignedToId   String?
+  amount         Decimal
+  term           Int
+  purpose        String
+  status         String    @default("SUBMITTED")
+  scoreTotal     Int?
+  scoreBreakdown String?
+  decisionAt     DateTime?
+  decisionById   String?
+  decisionNotes  String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization @relation(fields: [orgId], references: [id])
+  client       Client       @relation(fields: [clientId], references: [id])
+  assignedTo   User?        @relation("ApplicationAssignedTo", fields: [assignedToId], references: [id])
+  decisionBy   User?        @relation("ApplicationDecidedBy", fields: [decisionById], references: [id])
+  loan         Loan?
+}
+
+// LoanStatus values: ACTIVE, PAID, DEFAULTED, WRITTEN_OFF
+model Loan {
+  id                 String    @id @default(cuid())
+  orgId              String
+  applicationId      String    @unique
+  clientId           String
+  principalAmount    Decimal
+  outstandingBalance Decimal
+  interestRate       Decimal
+  termMonths         Int
+  startDate          DateTime
+  endDate            DateTime
+  status             String    @default("ACTIVE")
+  nextPaymentDate    DateTime?
+  nextPaymentAmount  Decimal?
+  disbursedAt        DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  organization Organization    @relation(fields: [orgId], references: [id])
+  application  LoanApplication @relation(fields: [applicationId], references: [id])
+  client       Client          @relation(fields: [clientId], references: [id])
+  payments     Payment[]
+}
+
+// PaymentMethod values: CASH, BANK_TRANSFER, ONLINE, CARD
+// PaymentStatus values: PENDING, COMPLETED, FAILED, REVERSED
+model Payment {
+  id          String   @id @default(cuid())
+  orgId       String
+  loanId      String
+  amount      Decimal
+  principal   Decimal
+  interest    Decimal
+  penalty     Decimal  @default(0)
+  method      String   @default("CASH")
+  status      String   @default("COMPLETED")
+  paidAt      DateTime
+  notes       String?
+  createdById String
+  createdAt   DateTime @default(now())
+
+  organization Organization @relation(fields: [orgId], references: [id])
+  loan        Loan          @relation(fields: [loanId], references: [id])
+  createdBy   User          @relation(fields: [createdById], references: [id])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  orgId     String
+  userId    String
+  action    String
+  entity    String
+  entityId  String
+  metadata  String?
+  createdAt DateTime @default(now())
+
+  organization Organization @relation(fields: [orgId], references: [id])
+  user        User          @relation(fields: [userId], references: [id])
+}

@@ -1,0 +1,12 @@
+node_modules
+dist
+.env
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+.next
+.DS_Store
+.env.local
+*.gz
+package-lock.json
